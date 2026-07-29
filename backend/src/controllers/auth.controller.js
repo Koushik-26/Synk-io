@@ -1,6 +1,10 @@
 import User from "../models/User.js";
 import bycrpyt from "bcrypt";
 import { generateToken } from "../lib/utils.js";
+import { sendWelcomeEmail } from "../emails/emailHandlers.js";
+import {ENV} from "../lib/env.js";
+import dotenv from "dotenv";
+dotenv.config();
 
 export const signup = async (req, res) => {
 
@@ -34,21 +38,32 @@ export const signup = async (req, res) => {
             password:hashedPassword
         })
 
-        if(newUser){
-            generateToken(newUser._id,res);
-            await newUser.save();
+        if (newUser) {
+      // before CR:
+      // generateToken(newUser._id, res);
+      // await newUser.save();
 
-            res.status(201).json({
-                _id:newUser._id,
-                fullName:newUser.fullName,
-                email:newUser.email,
-                profilePic:newUser.profilePic,
-            })
-        }
-        //todo: Send email 
-        else{
-            res.status(400).json({message:"Invalid user data"});
-        }
+      // after CR:
+      // Persist user first, then issue auth cookie
+      const savedUser = await newUser.save();
+      generateToken(savedUser._id, res);
+
+      res.status(201).json({
+        _id: newUser._id,
+        fullName: newUser.fullName,
+        email: newUser.email,
+        profilePic: newUser.profilePic,
+      });
+
+      try {
+        await sendWelcomeEmail(savedUser.email, savedUser.fullName, ENV.CLIENT_URL);
+      } catch (error) {
+        console.error("Failed to send welcome email:", error);
+      }
+    } else {
+      res.status(400).json({ message: "Invalid user data" });
+    }
+
 
     } catch (error) {
         console.log("Error in signup controller:", error);
